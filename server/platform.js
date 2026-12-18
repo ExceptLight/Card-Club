@@ -6,6 +6,8 @@ import { capture, restore } from './continuity.js'
 import { chooseBotAction, createBot } from './bots.js'
 
 const knowsBluff = socket => socket.handshake.auth?.bluff === 1
+const knowsBlast = socket => socket.handshake.auth?.blast === 1
+const canSeeRoomType = (socket, type) => (type !== 'bluff' || knowsBluff(socket)) && (type !== 'blast' || knowsBlast(socket))
 const lowStack = 200
 const throwEmojis = new Set(['🪨', '💩', '🌹', '❤️'])
 const segmenter = new Intl.Segmenter('zh', { granularity: 'grapheme' })
@@ -14,6 +16,9 @@ const online = user => (user.bot ? !!user.roomId : user.sockets.size > 0)
 const members = room => [...room.players, ...room.watchers]
 const normalizeBluffConfig = cfg => ({
   mode: cfg?.mode === 'roulette' ? 'roulette' : 'fixed',
+  lives: [2, 3, 5].includes(cfg?.lives) ? cfg.lives : 3,
+})
+const normalizeBlastConfig = cfg => ({
   lives: [2, 3, 5].includes(cfg?.lives) ? cfg.lives : 3,
 })
 const publicRoom = room => ({
@@ -78,6 +83,9 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       else if (game.phase === 'shot') duration = Math.min(2600, revealMs)
       else if (game.phase === 'trigger') duration = Math.min(15_000, turnMs)
       else duration = Math.min(30_000, turnMs)
+    } else if (game.type === 'blast') {
+      if (game.phase === 'bust') duration = Math.min(2800, revealMs)
+      else duration = Math.min(30_000, turnMs)
     }
     room.deadline = game.done ? null : Date.now() + duration
     scheduleBotTurn(room)
@@ -94,9 +102,9 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
   function emit(uid, event, data) {
     const user = users.get(uid)
     if (!user || user.bot) return
-    const tavern = rooms.get(data?.roomId)?.type === 'bluff'
+    const rType = rooms.get(data?.roomId)?.type
     for (const socket of user.sockets) {
-      if (!tavern || knowsBluff(socket)) socket.emit(event, data)
+      if (!rType || canSeeRoomType(socket, rType)) socket.emit(event, data)
     }
   }
 
@@ -121,7 +129,7 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       if (!user || user.bot || !user.sockets.size) continue
       const data = atTable(room, uid)
       for (const socket of user.sockets) {
-        if (room.type !== 'bluff' || knowsBluff(socket)) socket.emit('table', data)
+        if (canSeeRoomType(socket, room.type)) socket.emit('table', data)
       }
     }
   }
@@ -226,20 +234,28 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       remarks: auth.remarks(uid),
       me, users: usersList ?? [...users.keys()].map(profile),
       rooms: roomList ?? [...rooms.values()].map(publicRoom),
-      ...atTable(room, uid), lobbyChat, roomChat: room?.chat ?? [], invites, bluff: true
+      ...atTable(room, uid), lobbyChat, roomChat: room?.chat ?? [], invites, bluff: true, blast: true
     }
-    // A pre-tavern client dereferences games[room.type] in the lobby. Version
-    // by socket, not account, since the same user can have two tabs open.
-    let legacy
+    // Older tabs dereference games[room.type] in the lobby. Version by socket,
+    // not account, since the same user can have two tabs open.
+    const filteredCache = new Map()
     for (const socket of users.get(uid).sockets) {
-      if (knowsBluff(socket)) socket.emit('state', data)
+      const kb = knowsBluff(socket), k9 = knowsBlast(socket)
+      if (kb && k9) socket.emit('state', data)
       else {
-        const visible = id => rooms.get(id)?.type !== 'bluff'
-        legacy ??= {
-          ...data, rooms: data.rooms.filter(r => r.type !== 'bluff'),
-          invites: invites.filter(i => visible(i.roomId)),
-          users: data.users.map(u => visible(u.roomId) ? u : {...u, roomId:null}),
-          ...(room?.type === 'bluff' ? {me:{...me,roomId:null},room:null,game:null,roomChat:[]} : {})
+        const key = (kb ? '1' : '0') + (k9 ? '1' : '0')
+        let legacy = filteredCache.get(key)
+        if (!legacy) {
+          const visibleType = type => (type !== 'bluff' || kb) && (type !== 'blast' || k9)
+          const visible = id => !id || visibleType(rooms.get(id)?.type)
+          legacy = {
+            ...data,
+            rooms: data.rooms.filter(r => visibleType(r.type)),
+            invites: invites.filter(i => visible(i.roomId)),
+            users: data.users.map(u => visible(u.roomId) ? u : { ...u, roomId: null }),
+            ...(room && !visibleType(room.type) ? { me: { ...me, roomId: null }, room: null, game: null, roomChat: [] } : {})
+          }
+          filteredCache.set(key, legacy)
         }
         socket.emit('state', legacy)
       }
@@ -492,10 +508,14 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
           requireThat(socket.connected && Date.now() < socket.data.session.expires, '请重新登录')
           requireThat(body && typeof body === 'object' && !Array.isArray(body), '请求格式错误')
           const room = rooms.get(user.roomId)
+          const targetId = event === 'respond' ? invitations.get(body.id)?.roomId : body.roomId
           if (!knowsBluff(socket)) {
-            const targetId = event === 'respond' ? invitations.get(body.id)?.roomId : body.roomId
             requireThat(room?.type !== 'bluff' && rooms.get(targetId)?.type !== 'bluff' &&
               !(event === 'create' && body.type === 'bluff'), '请刷新页面后进入夜猫酒馆')
+          }
+          if (!knowsBlast(socket)) {
+            requireThat(room?.type !== 'blast' && rooms.get(targetId)?.type !== 'blast' &&
+              !(event === 'create' && body.type === 'blast'), '请刷新页面后进入爆点 99')
           }
           if (room?.watchers.includes(uid)) {
             requireThat(['chat', 'throwEmoji', 'leave', 'takeSeat', 'respond', 'setRemark', 'updateProfile'].includes(event), '观战中，请先入座')
@@ -525,13 +545,16 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       snapshot(uid)
     })
 
-    bind('create', ({ name, type, bluffMode, bluffLives }) => {
+    bind('create', ({ name, type, bluffMode, bluffLives, blastLives }) => {
       requireThat(!user.roomId, '请先退出当前房间')
-      requireThat(['poker', 'shift', 'bluff'].includes(type), '未知游戏')
+      requireThat(['poker', 'shift', 'bluff', 'blast'].includes(type), '未知游戏')
       requireThat(name == null || typeof name === 'string', '房间名格式不正确')
       if (type === 'bluff') {
         requireThat(bluffMode == null || bluffMode === 'fixed' || bluffMode === 'roulette', '请选择有效的夜猫酒馆模式')
         requireThat(bluffLives == null || [2, 3, 5].includes(bluffLives), '生命值仅支持 2、3 或 5 血')
+      }
+      if (type === 'blast') {
+        requireThat(blastLives == null || [2, 3, 5].includes(blastLives), '生命值仅支持 2、3 或 5 血')
       }
       const title = name?.trim() ? clean(name, 20, '房间名') : user.name + '的牌桌'
       let roomId
@@ -539,14 +562,20 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       const room = { id: roomId, name: title, type, host: uid, players: [], watchers: [], game: null, deadline: null, botActAt: null, chat: [] }
       if (type === 'poker') room.ledger = new PokerLedger()
       if (type === 'bluff') room.config = normalizeBluffConfig({ mode: bluffMode, lives: bluffLives })
+      if (type === 'blast') room.config = normalizeBlastConfig({ lives: blastLives })
       rooms.set(roomId, room)
       enter(user, room)
     })
 
     bind('setConfig', ({ mode, lives }, room) => {
       requireThat(room.host === uid, '只有房主可以修改规则')
-      requireThat(room.type === 'bluff', '当前游戏不支持切换模式')
+      requireThat(room.type === 'bluff' || room.type === 'blast', '当前游戏不支持切换模式')
       requireThat(status(room) !== 'playing', '对局进行中，请在本局结束后修改')
+      if (room.type === 'blast') {
+        requireThat([2, 3, 5].includes(lives), '生命值仅支持 2、3 或 5 血')
+        room.config = normalizeBlastConfig({ lives })
+        return publish()
+      }
       requireThat(mode === 'fixed' || mode === 'roulette', '请选择有效的游戏模式')
       if (mode === 'fixed') {
         requireThat(lives == null || [2, 3, 5].includes(lives), '生命值仅支持 2、3 或 5 血')
@@ -675,6 +704,9 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       invitations.set(invitation.id, invitation)
       if (room.type === 'bluff' && ![...target.sockets].some(knowsBluff)) {
         emit(to, 'notice', user.name + ' 邀你玩夜猫酒馆，刷新页面后可接受邀请')
+      }
+      if (room.type === 'blast' && ![...target.sockets].some(knowsBlast)) {
+        emit(to, 'notice', user.name + ' 邀你玩爆点 99，刷新页面后可接受邀请')
       }
       snapshot(to)
     })

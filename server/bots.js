@@ -112,10 +112,26 @@ function chooseBluffAction(game, uid) {
   return { type: 'play', cards, seq: game.seq }
 }
 
+function chooseBlastAction(game, uid) {
+  const v = view(game, uid)
+  if (v.phase !== 'play') return null
+  if (!v.playable.length) return { type: 'bust', seq: game.seq }
+  const cardId = pick(v.playable)
+  const card = v.hand.find(c => c.id === cardId)
+  if (card?.rank === 'A') {
+    const choices = []
+    if (v.total + 1 <= (v.limit || 99)) choices.push(1)
+    if (v.total + 11 <= (v.limit || 99)) choices.push(11)
+    return { type: 'play', card: cardId, choice: pick(choices), seq: game.seq }
+  }
+  return { type: 'play', card: cardId, seq: game.seq }
+}
+
 export function chooseBotAction(game, uid) {
   if (!game || game.done || game.turn !== uid) return null
   if (game.type === 'poker') return choosePokerAction(game, uid)
   if (game.type === 'shift') return chooseShiftAction(game, uid)
   if (game.type === 'bluff') return chooseBluffAction(game, uid)
+  if (game.type === 'blast') return chooseBlastAction(game, uid)
   return null
 }

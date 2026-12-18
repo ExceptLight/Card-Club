@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import * as poker from './poker.js';
 import * as shift from './shift.js';
 import * as bluff from './bluff.js';
+import * as blast from './blast.js';
 
 export function shuffle(cards) {
   for (let i = cards.length - 1; i > 0; i--) {
@@ -27,6 +28,7 @@ function engine(game) {
   if (game.type === 'poker') return poker;
   if (game.type === 'shift') return shift;
   if (game.type === 'bluff') return bluff;
+  if (game.type === 'blast') return blast;
   throw new Error('游戏不存在');
 }
 

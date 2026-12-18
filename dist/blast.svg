@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540">
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1=".85" y2=".08">
+      <stop stop-color="#0d0814"/><stop offset=".34" stop-color="#1b0b21"/>
+      <stop offset=".72" stop-color="#58112b"/><stop offset="1" stop-color="#190c24"/>
+    </linearGradient>
+    <radialGradient id="boomAura" cx=".5" cy=".5" r=".5">
+      <stop stop-color="#ffdd59"/><stop offset=".26" stop-color="#ff4938" stop-opacity=".88"/>
+      <stop offset=".62" stop-color="#d6154e" stop-opacity=".42"/><stop offset="1" stop-color="#8b0d38" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyanAura" cx=".5" cy=".5" r=".5">
+      <stop stop-color="#59f6ff" stop-opacity=".75"/><stop offset=".45" stop-color="#2298ff" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#1144aa" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="goldFoil" x1=".1" y1="0" x2=".9" y2="1">
+      <stop stop-color="#fff8bf"/><stop offset=".28" stop-color="#ffc533"/><stop offset=".52" stop-color="#ff6924"/>
+      <stop offset=".76" stop-color="#ffe166"/><stop offset="1" stop-color="#ff8d1f"/>
+    </linearGradient>
+    <linearGradient id="cryoFoil" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#e3ffff"/><stop offset=".32" stop-color="#5cf2ff"/><stop offset=".75" stop-color="#1c8eff"/>
+      <stop offset="1" stop-color="#143a7a"/>
+    </linearGradient>
+    <linearGradient id="crimsonFoil" x1=".1" y1="0" x2=".85" y2="1">
+      <stop stop-color="#ff5b42"/><stop offset=".42" stop-color="#e31747"/><stop offset="1" stop-color="#5c0829"/>
+    </linearGradient>
+    <linearGradient id="dialMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#403352"/><stop offset=".45" stop-color="#22192e"/><stop offset="1" stop-color="#130d1c"/>
+    </linearGradient>
+    <linearGradient id="arcHot" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#42f0ff"/><stop offset=".35" stop-color="#ffca38"/><stop offset=".72" stop-color="#ff532c"/><stop offset="1" stop-color="#ff1a5b"/>
+    </linearGradient>
+    <pattern id="dotsDark" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(26)">
+      <circle cx="3" cy="3" r="1.9" fill="#130816"/>
+    </pattern>
+    <pattern id="dotsHot" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)">
+      <circle cx="3" cy="3" r="1.5" fill="#ff9d2b"/>
+    </pattern>
+    <pattern id="dotsCyan" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(18)">
+      <circle cx="3.5" cy="3.5" r="1.4" fill="#4ff2ff"/>
+    </pattern>
+    <path id="gleam" d="M0-26Q3-3 17 0Q3 3 0 26Q-3 3-17 0Q-3-3 0-26" fill="#fff7c4" stroke="#180814" stroke-width="2"/>
+    <g id="paw">
+      <path d="M-38 24Q-20-4-6-8Q10-12 24 4Q48 28 42 39Q37 53 17 47Q3 41-12 47Q-30 54-39 43Q-45 36-38 24Z"/>
+      <ellipse rx="12" ry="17" transform="translate(-39 -8) rotate(-30)"/>
+      <ellipse rx="12.5" ry="18.5" transform="translate(-16 -30) rotate(-11)"/>
+      <ellipse rx="12.5" ry="18.5" transform="translate(15 -31) rotate(14)"/>
+      <ellipse rx="12" ry="17" transform="translate(39 -8) rotate(31)"/>
+    </g>
+    <g id="cardFrame" stroke-linejoin="round">
+      <rect x="-106" y="-140" width="206" height="296" rx="19" fill="#130816" stroke="#100612" stroke-width="7"/>
+      <rect x="-100" y="-148" width="200" height="296" rx="17" stroke="#120714" stroke-width="6"/>
+      <path fill="none" stroke="currentColor" stroke-width="3" d="M-46-136H79L90-125V90M46 136H-79L-90 125V-90"/>
+      <path fill="url(#dotsDark)" d="M-96 18L-64 68L-76 58L-16 124L-38 117L26 146H-88L-96 136Z" opacity=".38"/>
+    </g>
+    <g id="bolt">
+      <path d="M18-62L-24 2H4L-22 64L30-8H2Z"/>
+    </g>
+  </defs>
+
+  <!-- Night Paws dark comic backdrop & speed streaks -->
+  <path fill="url(#bg)" d="M0 0H960V540H0Z"/>
+  <ellipse cx="660" cy="255" rx="390" ry="315" fill="url(#boomAura)"/>
+  <ellipse cx="420" cy="180" rx="260" ry="200" fill="url(#cyanAura)"/>
+  <path fill="#1b091c" d="M110 0L460 170L340 82L540 185L458 0ZM585 0L618 112L654 0ZM926 0L730 190L960 95V42L858 104L956 0ZM960 356L776 312L960 444ZM0 540L486 346L230 540Z"/>
+
+  <!-- Halftone comic accents & speed lines -->
+  <path fill="url(#dotsHot)" opacity=".62" d="M312 0L554 180L438 0ZM692 146L824 0H898L774 182ZM722 418L884 540H960V452L794 328Z"/>
+  <path fill="url(#dotsCyan)" opacity=".46" d="M250 326L144 504L374 416ZM168 48L438 164L280 0Z"/>
+  <g fill="#ff3b4f" opacity=".72">
+    <path d="M210 0L462 152L244 0ZM0 314L276 286L0 304ZM348 540L508 320L334 502L372 444L254 540Z"/>
+    <path d="M960 176L760 232L960 198ZM960 402L792 346L960 426Z"/>
+  </g>
+  <path fill="#ff7c1f" d="M262 284Q336 184 416 146L318 186Q454 70 688 46L610 18L780 34L730 46L918 0L844 76Q946 66 960 124L912 104L960 206L826 356L680 456L652 496L368 516L432 478L244 502L340 456L266 462L364 388L276 416L342 298Z" opacity=".9"/>
+  <path fill="#ffc933" d="M294 272L404 156L348 176Q502 68 702 80L640 48L762 60L714 74L880 18L830 82L934 46L858 134L626 102L452 174L362 266Z" opacity=".92"/>
+
+  <!-- Card 1: Cryo Q (-20) back-left -->
+  <g transform="translate(464 198) rotate(-25) skewX(-5) scale(.86 .89)">
+    <use href="#cardFrame" fill="url(#cryoFoil)" color="#eaffff"/>
+    <rect x="-86" y="-134" width="172" height="268" rx="12" fill="none" stroke="#ffffff66" stroke-width="2.2"/>
+    <text x="-78" y="-92" font-family="Arial Black,Impact,sans-serif" font-size="44" font-weight="900" fill="#0d2346" stroke="#e9ffff" stroke-width="3" paint-order="stroke">Q</text>
+    <path d="M-64-78C-71-86-82-84-82-74C-82-66-70-59-64-53C-58-59-46-66-46-74C-46-84-57-86-64-78Z" fill="#e31d4c" stroke="#120718" stroke-width="3"/>
+    <!-- Cryo crystal emblem -->
+    <g stroke="#0e2a54" stroke-width="6" stroke-linecap="round" fill="none" transform="translate(4 6)">
+      <line x1="0" y1="-54" x2="0" y2="54"/><line x1="-47" y1="-27" x2="47" y2="27"/><line x1="-47" y1="27" x2="47" y2="-27"/>
+    </g>
+    <g stroke="#f2ffff" stroke-width="3" stroke-linecap="round" fill="none" transform="translate(4 6)">
+      <line x1="0" y1="-54" x2="0" y2="54"/><line x1="-47" y1="-27" x2="47" y2="27"/><line x1="-47" y1="27" x2="47" y2="-27"/>
+    </g>
+    <rect x="-56" y="76" width="112" height="40" rx="11" fill="#0d2246" stroke="#85fbff" stroke-width="3"/>
+    <text x="0" y="105" text-anchor="middle" font-family="Arial Black,sans-serif" font-size="27" font-weight="900" fill="#7ffaff">-20</text>
+  </g>
+
+  <!-- Card 2: High-voltage A (+11) center -->
+  <g transform="translate(632 174) rotate(6) skewX(2) scale(.96 .96)">
+    <use href="#cardFrame" fill="#fff2cb" color="#e31b46"/>
+    <text x="-76" y="-92" font-family="Arial Black,Impact,sans-serif" font-size="44" font-weight="900" fill="#e01b42" stroke="#180814" stroke-width="3" paint-order="stroke">A</text>
+    <path d="M-64-76L-51-58L-64-40L-77-58Z" fill="#e01b42" stroke="#180814" stroke-width="3"/>
+    <path d="M0-54L44 4L0 62L-44 4Z" fill="#ff2c55" stroke="#180814" stroke-width="6"/>
+    <path d="M0-34L22 4L0 42L-22 4Z" fill="#ffde69"/>
+    <rect x="-60" y="78" width="120" height="38" rx="10" fill="#1c0d22" stroke="#ffbd33" stroke-width="3"/>
+    <text x="0" y="105" text-anchor="middle" font-family="Arial Black,sans-serif" font-size="23" font-weight="900" fill="#ffe275">+1 / +11</text>
+  </g>
+
+  <!-- Card 3: Hero Foil K♠ (=99) front-right -->
+  <g transform="translate(778 278) rotate(20) skewX(-4) scale(1.16 1.16)">
+    <use href="#cardFrame" fill="url(#crimsonFoil)" color="#ffd24d"/>
+    <rect x="-94" y="-142" width="188" height="284" rx="13" fill="none" stroke="url(#goldFoil)" stroke-width="3.2"/>
+    <path fill="#5d0924" d="M-88-50L-24-16L-88-96L-20-58L-30-108L2-66L14-120L32-62L70-98L56-48L90-68L68-16L94-28L70 12L92 42L48 34L86 96L22 64L32 114L4 86L-14 120L-34 62L-68 92L-54 44L-84 72L-70 14L-94 18Z"/>
+    <path fill="url(#dotsHot)" opacity=".55" d="M-78-92L56-70L88 38L40 94L-54 70L-88 22Z"/>
+    <text x="-78" y="-92" font-family="Arial Black,Impact,sans-serif" font-size="46" font-weight="900" fill="#ffe985" stroke="#160612" stroke-width="5" paint-order="stroke">K</text>
+    <!-- Crown & Paw core -->
+    <use href="#paw" transform="translate(0 -4) scale(1.15)" fill="#160612" stroke="#160612" stroke-width="6"/>
+    <use href="#paw" transform="translate(4 -8) scale(1.15)" fill="url(#goldFoil)" stroke="#160612" stroke-width="4"/>
+    <path d="M-26-58L-16-84L0-68L16-84L26-58Z" fill="#ffe568" stroke="#160612" stroke-width="4" stroke-linejoin="round"/>
+    <!-- =99 stamp -->
+    <rect x="-66" y="72" width="132" height="48" rx="12" fill="#140714" stroke="#ffe166" stroke-width="3.5"/>
+    <text x="0" y="107" text-anchor="middle" font-family="Arial Black,Impact,sans-serif" font-size="33" font-weight="900" fill="#fff199">= 99</text>
+    <use href="#gleam" transform="translate(64 -96) scale(.75)"/>
+  </g>
+
+  <!-- Crackling cyan & gold lightning ribbons -->
+  <use href="#bolt" transform="translate(692 128) rotate(22) scale(.85)" fill="#58f5ff" stroke="#130816" stroke-width="5"/>
+  <use href="#bolt" transform="translate(888 188) rotate(-18) scale(.72)" fill="#ffe359" stroke="#130816" stroke-width="5"/>
+  <path fill="#ff3a28" d="M312 536Q568 430 688 408L658 446Q872 370 960 202V334L876 382L920 370L732 486L736 462L504 540Z"/>
+  <path fill="#ffc629" d="M326 534Q432 456 668 414L632 448Q886 356 932 232L936 284L960 226V318L866 384L898 372L786 440L794 420L616 518L690 468L516 534Z"/>
+  <path fill="#fff8b3" d="M388 506L624 432L608 464L700 430L566 490L582 458Z"/>
+
+  <!-- Hero Foreground: 99 High-Voltage Pressure Reactor Core -->
+  <g transform="translate(514 374) rotate(-8)">
+    <circle r="136" fill="url(#boomAura)"/>
+    <!-- Outer jagged hazard halo -->
+    <circle r="112" fill="url(#dialMetal)" stroke="#120714" stroke-width="8"/>
+    <circle r="102" fill="none" stroke="#ff5238" stroke-width="3" stroke-dasharray="12 8" opacity=".8"/>
+    <!-- Pressure gauge arc filled to 99% -->
+    <circle r="86" fill="#13091a" stroke="#2d1d3b" stroke-width="14"/>
+    <circle r="86" fill="none" stroke="url(#arcHot)" stroke-width="14" stroke-linecap="round"
+            stroke-dasharray="520 540" transform="rotate(-220)"/>
+    <!-- Inner crimson glow -->
+    <circle r="69" fill="#230b1f" stroke="#ffcb47" stroke-width="3.5"/>
+    <!-- Comic-stroked 99 -->
+    <text x="0" y="26" text-anchor="middle" font-family="Arial Black,Impact,sans-serif" font-size="88" font-weight="900"
+          fill="#fff5b8" stroke="#170614" stroke-width="14" paint-order="stroke" letter-spacing="-3">99</text>
+    <text x="0" y="26" text-anchor="middle" font-family="Arial Black,Impact,sans-serif" font-size="88" font-weight="900"
+          fill="url(#goldFoil)" letter-spacing="-3">99</text>
+    <!-- Warning pill -->
+    <rect x="-48" y="42" width="96" height="24" rx="12" fill="#ff244e" stroke="#150612" stroke-width="3.5"/>
+    <text x="0" y="59" text-anchor="middle" font-family="Arial Black,sans-serif" font-size="13" font-weight="900" fill="#fff8d4" letter-spacing="1.4">MAX · 99</text>
+  </g>
+
+  <!-- Sparks & Gleams -->
+  <use href="#gleam" x="352" y="266" transform="scale(.95)"/>
+  <use href="#gleam" transform="translate(534 78) scale(.88)"/>
+  <use href="#gleam" transform="translate(792 86) scale(1.18)"/>
+  <use href="#gleam" transform="translate(642 362) scale(1.05)"/>
+  <use href="#gleam" transform="translate(384 416) scale(.65)"/>
+  <use href="#gleam" transform="translate(848 474) scale(.82)"/>
+  <use href="#gleam" transform="translate(914 78) scale(.68)"/>
+</svg>
