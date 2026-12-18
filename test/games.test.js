@@ -291,9 +291,11 @@ test('回旋改变顺序，脉冲影响所有对手，最后一张获胜', () =>
   act(g, 'c', { type: 'play', card: 'P' });
   assert.deepEqual(g.players.map(p => p.hand.length), [2, 7, 1]);
   assert.deepEqual(view(g, 'b').draws, [{ uid: 'a', count: 1 }, { uid: 'b', count: 1 }]);
+  assert.deepEqual(view(g, 'b').fx, { type: 'pulse', by: 'c', targets: ['a', 'b'] });
   assert.equal(g.turn, 'b');
   leave(g, 'b');
   assert.deepEqual(view(g, 'a').draws, []);
+  assert.equal(view(g, 'a').fx, null);
   assert.equal(g.turn, 'a');
   leave(g, 'a');
   assert.deepEqual(g.winners, ['c']);
@@ -315,10 +317,12 @@ test('禁止牌跳过当前方向的下家，双人时自己继续，已离席�
   act(g, 'a', { type: 'play', card: 'S' });
   assert.equal(g.turn, 'b');
   assert.equal(player(g, 'c').last, '被跳过');
+  assert.deepEqual(view(g, 'b').fx, { type: 'skip', by: 'a', target: 'c' });
   assert.ok(view(g, 'b').playable.includes('T'));
   leave(g, 'c');
   act(g, 'b', { type: 'play', card: 'T' });
   assert.equal(g.turn, 'b');
+  assert.deepEqual(view(g, 'b').fx, { type: 'skip', by: 'b', target: 'a' });
   assert.equal(g.color, other);
   assert.deepEqual(g.draws, []);
 });

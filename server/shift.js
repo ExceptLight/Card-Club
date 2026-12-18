@@ -34,7 +34,7 @@ export function start(g, first) {
   for (const p of g.players) p.hand = deck.splice(-6);
   Object.assign(g, {
     deck, top, discards: [], color: top.color, direction: 1, turn: first, passes: 0,
-    pending: 0, draws: [],
+    pending: 0, draws: [], fx: null,
   });
   note(g, null, '按颜色、数字或符号接牌，先出完获胜');
 }
@@ -79,6 +79,7 @@ export function play(g, p, action, expired = false) {
   const active = g.players.filter(q => !q.left);
   if (expired || action.type === 'draw') {
     g.draws = [];
+    g.fx = null;
     const penalty = g.pending;
     const drawn = penalty ? takePenalty(g, p) : draw(g, p);
     note(g, p, (expired ? '超时' : '') + (penalty ? p.last : drawn ? '摸一张' : '无牌可摸，跳过'));
@@ -97,6 +98,7 @@ export function play(g, p, action, expired = false) {
       throw new Error('请选择下一个颜色');
 
     g.draws = [];
+    g.fx = null;
     g.passes = 0;
     p.hand.splice(index, 1);
     g.discards.push(g.top);
@@ -104,7 +106,9 @@ export function play(g, p, action, expired = false) {
     g.color = card.color === 'wild' ? action.color : card.color;
     let text = '打出' + LABELS[card.color] + (LABELS[card.value] || card.value);
     if (card.value === 'pulse') {
-      for (const q of active) if (q !== p && draw(g, q)) q.last = '脉冲 +1';
+      const targets = active.filter(q => q !== p);
+      for (const q of targets) if (draw(g, q)) q.last = '脉冲 +1';
+      g.fx = { type: 'pulse', by: p.id, targets: targets.map(q => q.id) };
       text += '，对手各摸一张';
     }
     if (card.value === 'swap') {
@@ -117,6 +121,7 @@ export function play(g, p, action, expired = false) {
     const target = next(g, p);
     if (card.value === 'skip') {
       target.last = '被跳过';
+      g.fx = { type: 'skip', by: p.id, target: target.id };
       text += '，跳过下家';
     }
     if (PENALTIES[card.value]) {
@@ -138,6 +143,7 @@ export function play(g, p, action, expired = false) {
 export function leave(g, p) {
   g.deck = shuffle(g.deck.concat(p.hand.splice(0)));
   g.draws = [];
+  g.fx = null;
   g.passes = 0;
   note(g, p, '离席');
   const active = g.players.filter(q => !q.left);
@@ -153,6 +159,7 @@ export function view(g, uid) {
   return {
     top: { ...g.top }, color: g.color, direction: g.direction, remaining: g.deck.length,
     pending: g.pending, draws: g.draws.map(event => ({ ...event })),
+    fx: g.fx ? { ...g.fx, ...(g.fx.targets ? { targets: [...g.fx.targets] } : {}) } : null,
     hand: hand.map(c => ({ ...c })),
     playable: !g.done && g.turn === uid ? hand.filter(c => legal(g, c)).map(c => c.id) : [],
     players: g.players.map(({ id, left, hand, last }) => ({ id, left, count: hand.length, last })),
