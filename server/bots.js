@@ -95,6 +95,7 @@ function chooseShiftAction(game, uid) {
 
 function chooseBluffAction(game, uid) {
   const v = view(game, uid)
+  if (v.phase === 'trigger') return { type: 'pull', seq: game.seq }
   if (v.phase !== 'play' || !v.hand.length) return null
   if (v.mustChallenge) return { type: 'challenge', seq: game.seq }
   if (v.claim && randomInt(100) < 35) {

@@ -210,3 +210,119 @@ test('2～4 人全程超时能够自行结算，行动中只有持牌者可以�
     assert.equal(g.winners.length, 1);
   }
 });
+
+test('固定生命支持 2 / 3 / 5 血配置，非法血量回退默认 3 血', () => {
+  for (const lives of [2, 3, 5]) {
+    const g = createGame('bluff', ['a', 'b', 'c'], 'a', undefined, { mode: 'fixed', lives });
+    const v = view(g, 'a');
+    assert.equal(v.mode, 'fixed');
+    assert.equal(v.maxLights, lives);
+    assert.ok(v.players.every(p => p.lights === lives));
+  }
+  const fallback = createGame('bluff', ['a', 'b'], 'a', undefined, { mode: 'fixed', lives: 99 });
+  assert.equal(view(fallback, 'a').maxLights, 3);
+});
+
+test('左轮轮盘：6 弹仓 1 实弹，不泄露子弹位置，支持手动扣扳机与超时自动开枪', () => {
+  const g = createGame('bluff', ['a', 'b', 'c'], 'a', undefined, { mode: 'roulette' });
+  const v0 = view(g, 'a');
+  assert.equal(v0.mode, 'roulette');
+  assert.equal(v0.chambers, 6);
+  assert.ok(v0.players.every(p => p.lights === 1 && p.chambers === 6 && p.fired === 0 && !('bulletSlot' in p)));
+  assert.ok(!JSON.stringify(v0).includes('bulletSlot'));
+
+  // Force player 'a' to lie and have bullet in slot 1 (2nd pull is lethal, 1st pull is blank)
+  g.mark = 'moon';
+  player(g, 'a').hand[0].mark = 'flame';
+  player(g, 'a').bulletSlot = 1;
+  move(g);
+  challenge(g);
+
+  // During reveal in roulette mode, loser is NOT dead yet
+  assert.equal(g.phase, 'reveal');
+  assert.equal(player(g, 'a').lights, 1);
+  assert.equal(player(g, 'a').chambers, 6);
+
+  // Clock advances reveal -> trigger (loser's turn to pull)
+  timeout(g);
+  assert.equal(g.phase, 'trigger');
+  assert.equal(g.turn, 'a');
+  assert.deepEqual(view(g, 'a').trigger, { uid: 'a', winner: 'b', chambers: 6, fired: 0, total: 6 });
+  // Cannot play cards or challenge during trigger, and others cannot pull
+  reject(g, 'b', { type: 'pull', seq: g.seq });
+  reject(g, 'a', { type: 'challenge', seq: g.seq });
+  reject(g, 'a', { type: 'play', cards: [player(g, 'a').hand[0].id], seq: g.seq });
+
+  // 1st pull: manual pull -> blank click!
+  act(g, 'a', { type: 'pull', seq: g.seq });
+  assert.equal(g.phase, 'shot');
+  assert.equal(g.turn, null);
+  assert.equal(g.shot.hit, false);
+  assert.equal(g.shot.expired, false);
+  assert.equal(g.shot.chambersBefore, 6);
+  assert.equal(g.shot.chambersAfter, 5);
+  assert.equal(player(g, 'a').lights, 1);
+  assert.equal(player(g, 'a').chambers, 5);
+
+  // Clock advances shot -> next round led by challenge winner 'b'
+  timeout(g);
+  assert.equal(g.phase, 'play');
+  assert.equal(g.round, 2);
+  assert.equal(g.turn, 'b');
+
+  // Make 'a' lose again (b tells truth, c passes? Actually make b play true card and force c->a)
+  // Simpler: set b's card true, a challenges b -> a loses -> timeout auto-pulls slot 1 -> BANG!
+  g.mark = 'star';
+  player(g, 'b').hand[0].mark = 'star';
+  player(g, 'c').hand[0].mark = 'star';
+  move(g); // b plays
+  move(g); // c plays true star
+  challenge(g); // a challenges c and fails!
+  assert.equal(g.reveal.loser, 'a');
+  timeout(g); // reveal -> trigger (a)
+  assert.equal(g.phase, 'trigger');
+  assert.equal(g.turn, 'a');
+  assert.equal(g.trigger.chambers, 5);
+
+  // Timeout automatically pulls trigger -> slot 1 is lethal -> BANG!
+  timeout(g);
+  assert.equal(g.phase, 'shot');
+  assert.equal(g.shot.hit, true);
+  assert.equal(g.shot.expired, true);
+  assert.equal(player(g, 'a').lights, 0);
+  assert.equal(player(g, 'a').chambers, 4);
+
+  // Clock advances shot -> round 3 without 'a'
+  timeout(g);
+  assert.equal(g.phase, 'play');
+  assert.equal(g.round, 3);
+  assert.equal(view(g, 'a').hand.length, 0);
+});
+
+test('左轮轮盘：2～4 人全程超时均可正常结束，开枪阶段离席正确处理', () => {
+  for (const n of [2, 3, 4]) {
+    const g = createGame('bluff', [...'abcd'].slice(0, n), 'a', undefined, { mode: 'roulette' });
+    let steps = 0;
+    while (!g.done) {
+      assert.ok(++steps < 250, 'roulette game exceeded step budget');
+      timeout(g);
+    }
+    assert.equal(g.phase, 'finished');
+    assert.equal(g.players.filter(p => p.lights > 0).length, 1);
+    assert.equal(g.winners.length, 1);
+  }
+
+  // Trigger holder leaves in 3-player game -> starts next round cleanly
+  const h = createGame('bluff', ['a', 'b', 'c'], 'a', undefined, { mode: 'roulette' });
+  h.mark = 'moon';
+  player(h, 'a').hand[0].mark = 'flame';
+  move(h);
+  challenge(h);
+  timeout(h); // reveal -> trigger (a)
+  assert.equal(h.phase, 'trigger');
+  assert.equal(h.turn, 'a');
+  leave(h, 'a');
+  assert.equal(h.phase, 'play');
+  assert.equal(h.round, 2);
+  assert.equal(h.turn, 'b');
+});

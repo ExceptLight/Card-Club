@@ -52,25 +52,27 @@ test('随机人机决策在变色风暴（2～8人）中始终合法且牌张守
   }
 })
 
-test('随机人机决策在夜猫酒馆（2～4人）中始终合法且正常结算', () => {
-  for (let n = 2; n <= 4; n++) {
-    const ids = [...'abcd'].slice(0, n)
-    for (let round = 0; round < 8; round++) {
-      const g = createGame('bluff', ids, ids[round % n])
-      let steps = 0
-      while (!g.done) {
-        assert.ok(++steps < 500, 'bluff game exceeded step budget')
-        if (g.phase === 'reveal') {
-          timeout(g)
-          continue
+test('随机人机决策在夜猫酒馆（2～4人，含固定生命与左轮轮盘）中始终合法且正常结算', () => {
+  for (const cfg of [{ mode: 'fixed', lives: 2 }, { mode: 'fixed', lives: 5 }, { mode: 'roulette' }]) {
+    for (let n = 2; n <= 4; n++) {
+      const ids = [...'abcd'].slice(0, n)
+      for (let round = 0; round < 5; round++) {
+        const g = createGame('bluff', ids, ids[round % n], undefined, cfg)
+        let steps = 0
+        while (!g.done) {
+          assert.ok(++steps < 800, 'bluff game exceeded step budget')
+          if (g.phase === 'reveal' || g.phase === 'shot') {
+            timeout(g)
+            continue
+          }
+          const action = chooseBotAction(g, g.turn)
+          assert.ok(action)
+          act(g, g.turn, action)
         }
-        const action = chooseBotAction(g, g.turn)
-        assert.ok(action)
-        act(g, g.turn, action)
+        assert.equal(g.phase, 'finished')
+        assert.equal(g.players.filter(p => p.lights > 0).length, 1)
+        assert.equal(g.winners.length, 1)
       }
-      assert.equal(g.phase, 'finished')
-      assert.equal(g.players.filter(p => p.lights > 0).length, 1)
-      assert.equal(g.winners.length, 1)
     }
   }
 })
@@ -268,14 +270,23 @@ test('完整服务集成：三种游戏添加/移除人机、完整对局、借�
     assert.equal((await bob.emit('leave')).ok, true)
     await bob.waitFor(s => !s.room, type + ' bob leave watch')
 
+    if (type === 'bluff') {
+      // Test switching room config between fixed lives and roulette before game start
+      assert.equal((await host.emit('setConfig', { mode: 'fixed', lives: 5 })).ok, true)
+      await host.waitFor(s => s.room?.config?.mode === 'fixed' && s.room?.config?.lives === 5, 'bluff setConfig fixed 5')
+      assert.equal((await host.emit('setConfig', { mode: 'roulette' })).ok, true)
+      await host.waitFor(s => s.room?.config?.mode === 'roulette', 'bluff setConfig roulette')
+    }
+
     // Start the game and play through to completion with human + bots
     assert.equal((await host.emit('start')).ok, true)
     await host.waitFor(s => s.room?.status === 'playing' || s.game?.done, type + ' start')
 
-    // Cannot add/remove bots mid-game
+    // Cannot add/remove bots or change config mid-game
     if (host.state.room.status === 'playing') {
       assert.equal((await host.emit('addBot')).ok, false)
       assert.equal((await host.emit('removeBot')).ok, false)
+      if (type === 'bluff') assert.equal((await host.emit('setConfig', { mode: 'fixed', lives: 2 })).ok, false)
     }
 
     let safety = 0
@@ -299,9 +310,11 @@ test('完整服务集成：三种游戏添加/移除人机、完整对局、借�
           action = { type: 'draw' }
         }
       } else {
-        action = g.mustChallenge
-          ? { type: 'challenge', seq: g.seq }
-          : { type: 'play', cards: [g.hand[0].id], seq: g.seq }
+        action = g.phase === 'trigger'
+          ? { type: 'pull', seq: g.seq }
+          : g.mustChallenge
+            ? { type: 'challenge', seq: g.seq }
+            : { type: 'play', cards: [g.hand[0].id], seq: g.seq }
       }
       let res = await host.emit('action', action)
       if (!res.ok && res.error?.includes('操作太频繁')) {

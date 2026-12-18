@@ -34,7 +34,7 @@ export function seatLimit(type) {
   return type === 'bluff' ? 4 : 8;
 }
 
-export function createGame(type, ids, dealerId, stacks) {
+export function createGame(type, ids, dealerId, stacks, config) {
   const max = seatLimit(type);
   if (!Array.isArray(ids) || ids.length < 2 || ids.length > max ||
       ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) {
@@ -44,7 +44,7 @@ export function createGame(type, ids, dealerId, stacks) {
     type, seq: 0, done: false, turn: null, winners: [], log: [],
     players: ids.map(id => ({ id, left: false, last: '' })),
   };
-  engine(game).start(game, ids.includes(dealerId) ? dealerId : ids[randomInt(ids.length)], stacks);
+  engine(game).start(game, ids.includes(dealerId) ? dealerId : ids[randomInt(ids.length)], stacks, config);
   return game;
 }
 

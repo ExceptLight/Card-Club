@@ -12,10 +12,15 @@ const segmenter = new Intl.Segmenter('zh', { granularity: 'grapheme' })
 const status = room => !room.game ? 'waiting' : room.game.done ? 'finished' : 'playing'
 const online = user => (user.bot ? !!user.roomId : user.sockets.size > 0)
 const members = room => [...room.players, ...room.watchers]
+const normalizeBluffConfig = cfg => ({
+  mode: cfg?.mode === 'roulette' ? 'roulette' : 'fixed',
+  lives: [2, 3, 5].includes(cfg?.lives) ? cfg.lives : 3,
+})
 const publicRoom = room => ({
   id: room.id, name: room.name, type: room.type, host: room.host,
   players: [...room.players], watchers: [...room.watchers],
-  status: status(room), max: seatLimit(room.type), deadline: room.deadline, spectatorThrows: true
+  status: status(room), max: seatLimit(room.type), deadline: room.deadline, spectatorThrows: true,
+  ...(room.config ? { config: { ...room.config } } : {})
 })
 
 export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pulseMs, revealMs, botDelayMs }) {
@@ -67,8 +72,13 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
 
   function setDeadline(room) {
     const {game} = room
-    const duration = game.type !== 'bluff' ? turnMs :
-      game.phase === 'reveal' ? revealMs : Math.min(30_000, turnMs)
+    let duration = turnMs
+    if (game.type === 'bluff') {
+      if (game.phase === 'reveal') duration = game.mode === 'roulette' ? Math.min(2400, revealMs) : revealMs
+      else if (game.phase === 'shot') duration = Math.min(2600, revealMs)
+      else if (game.phase === 'trigger') duration = Math.min(15_000, turnMs)
+      else duration = Math.min(30_000, turnMs)
+    }
     room.deadline = game.done ? null : Date.now() + duration
     scheduleBotTurn(room)
   }
@@ -274,7 +284,7 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
     const dealer = room.players.indexOf(room.game?.dealer)
     const next = dealer < 0 ? undefined : [...room.players.slice(dealer + 1), ...room.players.slice(0, dealer + 1)]
       .find(p => playing.includes(p))
-    room.game = createGame(room.type, [...playing], next, room.ledger?.stacks)
+    room.game = createGame(room.type, [...playing], next, room.ledger?.stacks, room.config)
     room.ready = null
     cleanupRoomBots(room, false)
     syncChips(room)
@@ -333,9 +343,10 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       const turn = room.game.turn
       const wasClaimant = room.game.claim?.uid === user.id
       const round = room.game.round
+      const phase = room.game.phase
       leave(room.game, user.id)
       syncChips(room)
-      if (room.game.done || turn !== room.game.turn || wasClaimant || round !== room.game.round) setDeadline(room)
+      if (room.game.done || turn !== room.game.turn || wasClaimant || round !== room.game.round || phase !== room.game.phase) setDeadline(room)
     }
     pruneLoans(room, Date.now())
     const hasHumanPlayer = room.players.some(pid => !isBot(pid))
@@ -489,7 +500,7 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
           if (room?.watchers.includes(uid)) {
             requireThat(['chat', 'throwEmoji', 'leave', 'takeSeat', 'respond', 'setRemark', 'updateProfile'].includes(event), '观战中，请先入座')
           }
-          if (['leave', 'start', 'action', 'react', 'invite', 'throwEmoji', 'readyReply', 'cancelReady', 'addBot', 'removeBot'].includes(event)) {
+          if (['leave', 'start', 'action', 'react', 'invite', 'throwEmoji', 'readyReply', 'cancelReady', 'addBot', 'removeBot', 'setConfig'].includes(event)) {
             requireThat(room, '请先加入房间')
           }
           handler(body, room)
@@ -514,17 +525,34 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       snapshot(uid)
     })
 
-    bind('create', ({ name, type }) => {
+    bind('create', ({ name, type, bluffMode, bluffLives }) => {
       requireThat(!user.roomId, '请先退出当前房间')
       requireThat(['poker', 'shift', 'bluff'].includes(type), '未知游戏')
       requireThat(name == null || typeof name === 'string', '房间名格式不正确')
+      if (type === 'bluff') {
+        requireThat(bluffMode == null || bluffMode === 'fixed' || bluffMode === 'roulette', '请选择有效的夜猫酒馆模式')
+        requireThat(bluffLives == null || [2, 3, 5].includes(bluffLives), '生命值仅支持 2、3 或 5 血')
+      }
       const title = name?.trim() ? clean(name, 20, '房间名') : user.name + '的牌桌'
       let roomId
       do { roomId = String(randomInt(100000, 1000000)) } while (rooms.has(roomId))
       const room = { id: roomId, name: title, type, host: uid, players: [], watchers: [], game: null, deadline: null, botActAt: null, chat: [] }
       if (type === 'poker') room.ledger = new PokerLedger()
+      if (type === 'bluff') room.config = normalizeBluffConfig({ mode: bluffMode, lives: bluffLives })
       rooms.set(roomId, room)
       enter(user, room)
+    })
+
+    bind('setConfig', ({ mode, lives }, room) => {
+      requireThat(room.host === uid, '只有房主可以修改规则')
+      requireThat(room.type === 'bluff', '当前游戏不支持切换模式')
+      requireThat(status(room) !== 'playing', '对局进行中，请在本局结束后修改')
+      requireThat(mode === 'fixed' || mode === 'roulette', '请选择有效的游戏模式')
+      if (mode === 'fixed') {
+        requireThat(lives == null || [2, 3, 5].includes(lives), '生命值仅支持 2、3 或 5 血')
+      }
+      room.config = normalizeBluffConfig({ mode, lives: lives ?? room.config?.lives })
+      publish()
     })
 
     bind('join', ({ roomId }) => enter(user, rooms.get(roomId)))
