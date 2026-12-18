@@ -3,6 +3,8 @@ import * as poker from './poker.js';
 import * as shift from './shift.js';
 import * as bluff from './bluff.js';
 import * as blast from './blast.js';
+import * as bull from './bull.js';
+import * as jinhua from './jinhua.js';
 
 export function shuffle(cards) {
   for (let i = cards.length - 1; i > 0; i--) {
@@ -29,7 +31,17 @@ function engine(game) {
   if (game.type === 'shift') return shift;
   if (game.type === 'bluff') return bluff;
   if (game.type === 'blast') return blast;
+  if (game.type === 'bull') return bull;
+  if (game.type === 'jinhua') return jinhua;
   throw new Error('游戏不存在');
+}
+
+export function canAct(game, uid) {
+  if (!game || game.done || !uid) return false;
+  if (game.type === 'bull' && game.phase === 'pick') {
+    return Array.isArray(game.pendingPicks) && game.pendingPicks.includes(uid);
+  }
+  return game.turn === uid;
 }
 
 export function seatLimit(type) {
@@ -52,7 +64,7 @@ export function createGame(type, ids, dealerId, stacks, config) {
 
 export function act(game, uid, action) {
   if (game.done) throw new Error('本局已经结束');
-  if (!game.turn || uid !== game.turn) throw new Error('还没轮到你');
+  if (!canAct(game, uid)) throw new Error('还没轮到你');
   if (!action || typeof action.type !== 'string') throw new Error('无效操作');
   const player = game.players.find(p => p.id === uid);
   engine(game).play(game, player, action);
