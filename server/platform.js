@@ -3,13 +3,14 @@ import { act, createGame, leave, timeout, view, seatLimit } from './games.js'
 import { ClientError, clean, id, makeLimiter, requireThat } from './auth.js'
 import { PokerLedger } from './ledger.js'
 import { capture, restore } from './continuity.js'
+import { chooseBotAction, createBot } from './bots.js'
 
 const knowsBluff = socket => socket.handshake.auth?.bluff === 1
 const lowStack = 200
 const throwEmojis = new Set(['🪨', '💩', '🌹', '❤️'])
 const segmenter = new Intl.Segmenter('zh', { granularity: 'grapheme' })
 const status = room => !room.game ? 'waiting' : room.game.done ? 'finished' : 'playing'
-const online = user => user.sockets.size > 0
+const online = user => (user.bot ? !!user.roomId : user.sockets.size > 0)
 const members = room => [...room.players, ...room.watchers]
 const publicRoom = room => ({
   id: room.id, name: room.name, type: room.type, host: room.host,
@@ -17,13 +18,22 @@ const publicRoom = room => ({
   status: status(room), max: seatLimit(room.type), deadline: room.deadline, spectatorThrows: true
 })
 
-export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pulseMs, revealMs }) {
+export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pulseMs, revealMs, botDelayMs }) {
   const users = new Map()
   const rooms = new Map()
   const invitations = new Map()
   const lobbyChat = []
   const limit = makeLimiter()
+  const botLoanTimers = new Map()
   let stopping = false
+
+  const isBot = uid => !!users.get(uid)?.bot
+  function nextBotDelay() {
+    if (typeof botDelayMs === 'number') return Math.max(0, botDelayMs)
+    const min = botDelayMs?.min ?? 650
+    const max = botDelayMs?.max ?? 1350
+    return min >= max ? Math.max(0, min) : min + randomInt(max - min + 1)
+  }
 
   function register(user) {
     users.set(user.id, { ...user, sockets: new Set(), roomId: null, leaveAt: null })
@@ -33,21 +43,49 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
   const state = { users, rooms, invitations, lobbyChat }
   restore(auth.handoff.load(), state, graceMs)
 
+  function scheduleBotTurn(room) {
+    const { game } = room
+    if (!game || game.done || !game.turn || !isBot(game.turn)) {
+      room.botActAt = null
+      return
+    }
+    const now = Date.now()
+    const target = now + nextBotDelay()
+    room.botActAt = room.deadline ? Math.min(target, Math.max(now, room.deadline - 150)) : target
+  }
+
+  for (const room of rooms.values()) {
+    if (room.game && !room.game.done && room.game.turn && isBot(room.game.turn) && !room.botActAt) {
+      scheduleBotTurn(room)
+    }
+    if (room.ledger?.requests.size) {
+      for (const r of room.ledger.requests.values()) {
+        if (isBot(r.lender)) botLoanTimers.set(r.id, Date.now() + nextBotDelay())
+      }
+    }
+  }
+
   function setDeadline(room) {
     const {game} = room
     const duration = game.type !== 'bluff' ? turnMs :
       game.phase === 'reveal' ? revealMs : Math.min(30_000, turnMs)
     room.deadline = game.done ? null : Date.now() + duration
+    scheduleBotTurn(room)
   }
 
   function profile(uid) {
     const user = users.get(uid)
-    return { id: uid, name: user.name, avatar: user.avatar, online: online(user), roomId: user.roomId }
+    return {
+      id: uid, name: user.name, avatar: user.avatar, online: online(user), roomId: user.roomId,
+      ...(user.bot ? { bot: true } : {})
+    }
   }
 
   function emit(uid, event, data) {
+    const user = users.get(uid)
+    if (!user || user.bot) return
     const tavern = rooms.get(data?.roomId)?.type === 'bluff'
-    for (const socket of users.get(uid).sockets) {
+    for (const socket of user.sockets) {
       if (!tavern || knowsBluff(socket)) socket.emit(event, data)
     }
   }
@@ -69,8 +107,10 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
 
   function publishTable(room) {
     for (const uid of members(room)) {
+      const user = users.get(uid)
+      if (!user || user.bot || !user.sockets.size) continue
       const data = atTable(room, uid)
-      for (const socket of users.get(uid).sockets) {
+      for (const socket of user.sockets) {
         if (room.type !== 'bluff' || knowsBluff(socket)) socket.emit('table', data)
       }
     }
@@ -92,9 +132,59 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       else if (status(room) !== 'playing' && room.ledger.available(r.lender) < r.amount) reason = '的申请已取消（出借人筹码不足）'
       if (!reason) continue
       requests.delete(r.id)
+      botLoanTimers.delete(r.id)
       notifyLoan(r, reason)
     }
     return before !== requests.size
+  }
+
+  function processBotLoans(room, now) {
+    if (!room.ledger?.requests.size) return false
+    let changed = false
+    for (const r of [...room.ledger.requests.values()]) {
+      if (!isBot(r.lender)) continue
+      const replyAt = botLoanTimers.get(r.id)
+      if (replyAt === undefined) {
+        botLoanTimers.set(r.id, now + nextBotDelay())
+        continue
+      }
+      if (replyAt > now) continue
+      botLoanTimers.delete(r.id)
+      const playing = status(room) === 'playing'
+      const accept = room.ledger.available(r.lender) >= r.amount
+      const replied = room.ledger.reply(r.lender, r.id, accept, playing)
+      if (accept) notifyLoan(replied, playing ? '，已同意，待本手结算' : '，已完成转账')
+      else emit(replied.borrower, 'notice', `${users.get(r.lender).name} 婉拒借出 ${replied.amount} 筹码`)
+      updateReady(room)
+      changed = true
+    }
+    if (changed && room.ready) {
+      tryDeal(room)
+      return false
+    }
+    return changed
+  }
+
+  function cleanupRoomBots(room, forceAll = false) {
+    for (const [bid, u] of users) {
+      if (!u.bot || u.ownerRoomId !== room.id) continue
+      if (forceAll) {
+        users.delete(bid)
+        continue
+      }
+      if (u.roomId) continue
+      const inGame = room.game && (
+        room.game.players.some(p => p.id === bid) ||
+        room.game.winners.includes(bid) ||
+        room.game.log.some(l => l.id === bid)
+      )
+      const inLedger = room.ledger && (
+        room.ledger.debts.some(d => d.borrower === bid || d.lender === bid) ||
+        room.ledger.scheduled.some(r => r.borrower === bid || r.lender === bid)
+      )
+      const inChat = room.chat.some(m => m.uid === bid)
+      if (!inGame && !inLedger && !inChat) users.delete(bid)
+    }
   }
 
   function syncChips(room) {
@@ -111,7 +201,8 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
   // The engine projects a different view per player. Never send a raw game
   // object to the lobby or trust a client-supplied seat or sender.
   function snapshot(uid, usersList, roomList) {
-    if (!online(users.get(uid))) return
+    const user = users.get(uid)
+    if (!user || user.bot || !online(user)) return
     const me = profile(uid)
     const room = rooms.get(me.roomId)
     const invites = []
@@ -175,6 +266,7 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       const stack = room.ledger.stacks[uid]
       if (stack < lowStack && !required.includes(uid)) required.push(uid)
       if (!stack && answers[uid] === true) delete answers[uid]
+      if (isBot(uid) && required.includes(uid)) answers[uid] = stack > 0
     }
   }
 
@@ -184,6 +276,7 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       .find(p => playing.includes(p))
     room.game = createGame(room.type, [...playing], next, room.ledger?.stacks)
     room.ready = null
+    cleanupRoomBots(room, false)
     syncChips(room)
     setDeadline(room)
     pruneInvites(room)
@@ -245,8 +338,19 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       if (room.game.done || turn !== room.game.turn || wasClaimant || round !== room.game.round) setDeadline(room)
     }
     pruneLoans(room, Date.now())
-    if (!room.players.length) {
+    const hasHumanPlayer = room.players.some(pid => !isBot(pid))
+    if (!room.players.length || !hasHumanPlayer) {
+      for (const pid of room.players) {
+        const bot = users.get(pid)
+        if (bot) {
+          bot.roomId = null
+          bot.leaveAt = null
+        }
+      }
+      room.players = []
+      room.botActAt = null
       rooms.delete(room.id)
+      cleanupRoomBots(room, true)
       for (const uid of room.watchers) {
         const watcher = users.get(uid)
         watcher.roomId = null
@@ -254,8 +358,11 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
         emit(uid, 'notice', '最后一位玩家已离桌，观战结束')
       }
     } else if (room.host === user.id) {
-      room.host = room.players.find(uid => online(users.get(uid))) ?? room.players[0]
+      room.host = room.players.find(uid => !isBot(uid) && online(users.get(uid)))
+        ?? room.players.find(uid => !isBot(uid))
+        ?? room.players[0]
     }
+    if (user.bot && rooms.has(room.id)) cleanupRoomBots(room, false)
     pruneInvites(room)
     publish()
   }
@@ -264,10 +371,28 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
     syncChips(room)
     if (room.game.done) {
       room.deadline = null
+      room.botActAt = null
       publish()
     } else {
       setDeadline(room)
       publishTable(room)
+    }
+  }
+
+  function runBotTurn(room) {
+    room.botActAt = null
+    if (status(room) !== 'playing') return
+    const uid = room.game.turn
+    if (!uid || !isBot(uid)) return
+    const action = chooseBotAction(room.game, uid)
+    if (!action) return
+    try {
+      act(room.game, uid, action)
+      advance(room)
+    } catch (error) {
+      console.error('Bot action failed:', room.type, action, error)
+      timeout(room.game)
+      advance(room)
     }
   }
 
@@ -298,17 +423,21 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       }
     }
     for (const uid of expired) snapshot(uid)
-    for (const user of users.values()) {
+    for (const user of [...users.values()]) {
+      if (user.bot) continue
       for (const socket of user.sockets) {
         if (socket.data.session.expires <= now) socket.disconnect(true)
       }
       if (user.leaveAt && user.leaveAt <= now) exit(user, rooms.get(user.roomId))
     }
-    for (const room of rooms.values()) {
+    for (const room of [...rooms.values()]) {
       if (pruneLoans(room, now)) publishTable(room)
+      if (processBotLoans(room, now)) publishTable(room)
       if (room.deadline && room.deadline <= now) {
         timeout(room.game)
         advance(room)
+      } else if (room.botActAt && room.botActAt <= now) {
+        runBotTurn(room)
       }
     }
   }
@@ -360,7 +489,7 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
           if (room?.watchers.includes(uid)) {
             requireThat(['chat', 'throwEmoji', 'leave', 'takeSeat', 'respond', 'setRemark', 'updateProfile'].includes(event), '观战中，请先入座')
           }
-          if (['leave', 'start', 'action', 'react', 'invite', 'throwEmoji', 'readyReply', 'cancelReady'].includes(event)) {
+          if (['leave', 'start', 'action', 'react', 'invite', 'throwEmoji', 'readyReply', 'cancelReady', 'addBot', 'removeBot'].includes(event)) {
             requireThat(room, '请先加入房间')
           }
           handler(body, room)
@@ -380,7 +509,7 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
 
     bind('setRemark', ({ target, remark }) => {
       limit('remarks:' + uid, 30, 30_000)
-      requireThat(users.has(target) && target !== uid, '请为其他牌友设置备注')
+      requireThat(users.has(target) && !isBot(target) && target !== uid, '请为其他牌友设置备注')
       auth.setRemark(uid, target, remark)
       snapshot(uid)
     })
@@ -392,7 +521,7 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       const title = name?.trim() ? clean(name, 20, '房间名') : user.name + '的牌桌'
       let roomId
       do { roomId = String(randomInt(100000, 1000000)) } while (rooms.has(roomId))
-      const room = { id: roomId, name: title, type, host: uid, players: [], watchers: [], game: null, deadline: null, chat: [] }
+      const room = { id: roomId, name: title, type, host: uid, players: [], watchers: [], game: null, deadline: null, botActAt: null, chat: [] }
       if (type === 'poker') room.ledger = new PokerLedger()
       rooms.set(roomId, room)
       enter(user, room)
@@ -406,6 +535,35 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       publish()
     })
     bind('leave', (_, room) => exit(user, room))
+
+    bind('addBot', (_, room) => {
+      requireThat(room.host === uid, '只有房主可以添加人机')
+      requireThat(status(room) !== 'playing', '对局进行中，请稍后添加人机')
+      requireThat(room.players.length < seatLimit(room.type), '房间已满')
+      const bot = createBot(room, users)
+      users.set(bot.id, bot)
+      try {
+        takeSeat(bot, room)
+      } catch (error) {
+        users.delete(bot.id)
+        throw error
+      }
+      bot.roomId = room.id
+      publish()
+    })
+
+    bind('removeBot', ({ uid: target } = {}, room) => {
+      requireThat(room.host === uid, '只有房主可以移除人机')
+      requireThat(status(room) !== 'playing', '对局进行中，无法移除人机')
+      let botId = target
+      if (botId !== undefined) {
+        requireThat(typeof botId === 'string' && room.players.includes(botId) && isBot(botId), '该座位不是人机')
+      } else {
+        botId = [...room.players].reverse().find(isBot)
+        requireThat(botId, '当前房间没有人机')
+      }
+      exit(users.get(botId), room)
+    })
 
     bind('start', (_, room) => {
       requireThat(room.host === uid, '只有房主可以开局')
@@ -452,7 +610,8 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
     chips('borrow', ({ lender, amount }, ledger, room) => {
       limit('loans:' + uid, 12, 30_000)
       requireThat(room.players.includes(lender) && online(users.get(lender)), '请向同桌在线牌友借筹码')
-      ledger.request(uid, lender, amount, Date.now() + loanMs)
+      const req = ledger.request(uid, lender, amount, Date.now() + loanMs)
+      if (isBot(lender)) botLoanTimers.set(req.id, Date.now() + nextBotDelay())
     })
 
     chips('loanReply', ({ id, accept }, ledger, room) => {
@@ -464,6 +623,7 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
 
     chips('cancelLoan', ({ id }, ledger) => {
       const { lender } = ledger.cancel(uid, id)
+      botLoanTimers.delete(id)
       emit(lender, 'notice', user.name + ' 已撤回借筹码申请')
     })
 
@@ -476,7 +636,7 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
     bind('invite', ({ uid: to }, room) => {
       limit('invites:' + uid, 12, 30_000)
       const target = users.get(to)
-      requireThat(target && online(target), '对方已离线')
+      requireThat(target && !target.bot && online(target), '对方已离线')
       requireThat(target.roomId !== room.id, '已在同一房间')
       requireThat(status(room) !== 'playing', '请在本局结束后邀请')
       requireThat(room.players.length < seatLimit(room.type), '房间已满')

@@ -7,11 +7,13 @@ export const handoffVersion = 1
 
 export function capture({ users, rooms, invitations, lobbyChat }) {
   const away = []
+  const bots = []
   for (const user of users.values()) {
-    if (user.roomId && user.leaveAt) away.push([user.id, user.leaveAt])
+    if (user.bot) bots.push({ id: user.id, name: user.name, avatar: user.avatar, ownerRoomId: user.ownerRoomId ?? null })
+    else if (user.roomId && user.leaveAt) away.push([user.id, user.leaveAt])
   }
   return {
-    version: handoffVersion, savedAt: Date.now(), away, lobbyChat,
+    version: handoffVersion, savedAt: Date.now(), away, bots, lobbyChat,
     invitations: [...invitations.values()],
     rooms: [...rooms.values()].map(room => {
       if (!room.ledger) return room
@@ -28,6 +30,14 @@ export function restore(data, { users, rooms, invitations, lobbyChat }, graceMs)
   }
   const now = Date.now()
   const away = new Map(data.away)
+  for (const bot of data.bots ?? []) {
+    if (!bot || typeof bot.id !== 'string' || users.has(bot.id)) continue
+    users.set(bot.id, {
+      id: bot.id, name: bot.name, avatar: bot.avatar,
+      bot: true, ownerRoomId: bot.ownerRoomId ?? null,
+      sockets: new Set(), roomId: null, leaveAt: null
+    })
+  }
   // A planned stop is not a player timeout. Allow a short first reconnect
   // without giving already disconnected users a new 90-second grace period.
   const pause = Math.max(0, now - data.savedAt) + 2500
@@ -37,7 +47,8 @@ export function restore(data, { users, rooms, invitations, lobbyChat }, graceMs)
       const user = users.get(uid)
       if (!user || user.roomId) throw new Error('存档中的座位和账号不匹配')
       user.roomId = room.id
-      user.leaveAt = away.get(uid) ?? now + graceMs
+      user.leaveAt = user.bot ? null : (away.get(uid) ?? now + graceMs)
+      if (user.bot && !user.ownerRoomId) user.ownerRoomId = room.id
     }
     if (room.type === 'poker') {
       const { stacks, requests, debts, scheduled } = room.ledger
@@ -53,6 +64,7 @@ export function restore(data, { users, rooms, invitations, lobbyChat }, graceMs)
       room.ledger = ledger
     }
     if (room.deadline) room.deadline += pause
+    if (room.botActAt) room.botActAt += pause
     rooms.set(room.id, room)
   }
   for (const invite of data.invitations) {

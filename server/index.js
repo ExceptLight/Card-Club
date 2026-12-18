@@ -97,7 +97,8 @@ export function createApp(options = {}) {
   const platform = createPlatform(io, auth, {
     turnMs: options.turnMs ?? 45_000, graceMs: options.graceMs ?? 90_000,
     inviteMs: options.inviteMs ?? 90_000, loanMs: options.loanMs ?? 30_000,
-    pulseMs: options.pulseMs ?? 250, revealMs: options.revealMs ?? 3200
+    pulseMs: options.pulseMs ?? 250, revealMs: options.revealMs ?? 3200,
+    botDelayMs: options.botDelayMs
   })
   server.once('listening', platform.start)
   return {
