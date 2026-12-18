@@ -21,6 +21,9 @@ const normalizeBluffConfig = cfg => ({
 const normalizeBlastConfig = cfg => ({
   lives: [2, 3, 5].includes(cfg?.lives) ? cfg.lives : 3,
 })
+const normalizePokerConfig = cfg => ({
+  stack: [1000, 2000, 3000].includes(cfg?.stack) ? cfg.stack : 1000,
+})
 const publicRoom = room => ({
   id: room.id, name: room.name, type: room.type, host: room.host,
   players: [...room.players], watchers: [...room.watchers],
@@ -545,10 +548,13 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       snapshot(uid)
     })
 
-    bind('create', ({ name, type, bluffMode, bluffLives, blastLives }) => {
+    bind('create', ({ name, type, bluffMode, bluffLives, blastLives, pokerStack }) => {
       requireThat(!user.roomId, '请先退出当前房间')
       requireThat(['poker', 'shift', 'bluff', 'blast'].includes(type), '未知游戏')
       requireThat(name == null || typeof name === 'string', '房间名格式不正确')
+      if (type === 'poker') {
+        requireThat(pokerStack == null || [1000, 2000, 3000].includes(pokerStack), '初始资金仅支持 1000、2000 或 3000')
+      }
       if (type === 'bluff') {
         requireThat(bluffMode == null || bluffMode === 'fixed' || bluffMode === 'roulette', '请选择有效的夜猫酒馆模式')
         requireThat(bluffLives == null || [2, 3, 5].includes(bluffLives), '生命值仅支持 2、3 或 5 血')
@@ -560,17 +566,28 @@ export function createPlatform(io, auth, { turnMs, graceMs, inviteMs, loanMs, pu
       let roomId
       do { roomId = String(randomInt(100000, 1000000)) } while (rooms.has(roomId))
       const room = { id: roomId, name: title, type, host: uid, players: [], watchers: [], game: null, deadline: null, botActAt: null, chat: [] }
-      if (type === 'poker') room.ledger = new PokerLedger()
+      if (type === 'poker') {
+        room.config = normalizePokerConfig({ stack: pokerStack })
+        room.ledger = new PokerLedger(room.config.stack)
+      }
       if (type === 'bluff') room.config = normalizeBluffConfig({ mode: bluffMode, lives: bluffLives })
       if (type === 'blast') room.config = normalizeBlastConfig({ lives: blastLives })
       rooms.set(roomId, room)
       enter(user, room)
     })
 
-    bind('setConfig', ({ mode, lives }, room) => {
+    bind('setConfig', ({ mode, lives, stack }, room) => {
       requireThat(room.host === uid, '只有房主可以修改规则')
-      requireThat(room.type === 'bluff' || room.type === 'blast', '当前游戏不支持切换模式')
+      requireThat(room.type === 'poker' || room.type === 'bluff' || room.type === 'blast', '当前游戏不支持切换模式')
       requireThat(status(room) !== 'playing', '对局进行中，请在本局结束后修改')
+      if (room.type === 'poker') {
+        requireThat(!room.game, '首手开局后无法再修改初始资金')
+        requireThat(!room.ledger.debts.length && !room.ledger.requests.size && !room.ledger.scheduled.length, '存在借还记录时无法修改初始资金')
+        requireThat([1000, 2000, 3000].includes(stack), '初始资金仅支持 1000、2000 或 3000')
+        room.config = normalizePokerConfig({ stack })
+        room.ledger.setStartingStack(room.config.stack)
+        return publish()
+      }
       if (room.type === 'blast') {
         requireThat([2, 3, 5].includes(lives), '生命值仅支持 2、3 或 5 血')
         room.config = normalizeBlastConfig({ lives })

@@ -383,3 +383,71 @@ test('爆点 99 完整联机流程：建房选血量、setConfig、旧版客户�
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('德州扑克初始资金支持 1000 / 2000 / 3000 配置、开局前切换、热重启保留与首手后锁定', async () => {
+  const { createApp } = await import('../server/index.js');
+  const dir = mkdtempSync(join(tmpdir(), 'poker-stack-test-'));
+  const dbPath = join(dir, 'club.sqlite');
+  let app = createApp({ dbPath, turnMs: 5000, revealMs: 60, pulseMs: 25, botDelayMs: 15 });
+  await new Promise(r => app.server.listen(0, '127.0.0.1', r));
+  let base = 'http://127.0.0.1:' + app.server.address().port;
+
+  let host, guest;
+  try {
+    host = await connectClient(base, 'StackHost');
+    guest = await connectClient(base, 'StackGuest');
+
+    // Reject invalid starting stack
+    const bad = await host.emit('create', { type: 'poker', name: '非法筹码', pokerStack: 1500 });
+    assert.equal(bad.ok, false);
+
+    // Create with 2000 starting chips
+    const ok = await host.emit('create', { type: 'poker', name: '高额德州', pokerStack: 2000 });
+    assert.equal(ok.ok, true);
+    await host.waitFor(s => s.room?.type === 'poker' && s.room.config?.stack === 2000);
+    assert.equal(host.state.room.ledger.stacks[host.state.me.id], 2000);
+    assert.equal(host.state.room.ledger.startingStack, 2000);
+
+    // Add a bot before switching -> bot gets 2000
+    assert.equal((await host.emit('addBot')).ok, true);
+    await host.waitFor(s => s.room?.players.length === 2);
+    const botId = host.state.room.players.find(id => id !== host.state.me.id);
+    assert.equal(host.state.room.ledger.stacks[botId], 2000);
+
+    // Switch to 3000 before first hand -> updates both host and bot
+    assert.equal((await host.emit('setConfig', { stack: 3000 })).ok, true);
+    await host.waitFor(s => s.room?.config?.stack === 3000 && s.room.ledger.stacks[host.state.me.id] === 3000);
+    assert.equal(host.state.room.ledger.stacks[botId], 3000);
+
+    // Seamless restart preserves startingStack=3000 for newly joining guest
+    const roomId = host.state.room.id;
+    host.close();
+    guest.close();
+    await app.close();
+
+    app = createApp({ dbPath, turnMs: 5000, revealMs: 60, pulseMs: 25, botDelayMs: 15 });
+    await new Promise(r => app.server.listen(0, '127.0.0.1', r));
+    base = 'http://127.0.0.1:' + app.server.address().port;
+
+    host = await connectClient(base, 'StackHost');
+    guest = await connectClient(base, 'StackGuest');
+    assert.equal((await guest.emit('join', { roomId })).ok, true);
+    await guest.waitFor(s => s.room?.id === roomId && s.room.ledger.stacks[guest.state.me.id] === 3000);
+    assert.equal(guest.state.room.ledger.startingStack, 3000);
+
+    // Start first hand -> startingStack locks after first deal
+    assert.equal((await host.emit('start')).ok, true);
+    await host.waitFor(s => s.game?.type === 'poker');
+    const lockedPlaying = await host.emit('setConfig', { stack: 1000 });
+    assert.equal(lockedPlaying.ok, false);
+
+    // Host goes ALL IN if it's their turn, or folds; verify game runs cleanly with 3000 stacks
+    const totalPool = host.state.game.players.reduce((sum, p) => sum + p.startingStack, 0);
+    assert.equal(totalPool, 9000);
+  } finally {
+    host?.close();
+    guest?.close();
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

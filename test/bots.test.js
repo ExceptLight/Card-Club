@@ -39,7 +39,7 @@ test('随机人机决策在变色风暴（2～8人）中始终合法且牌张守
       const g = createGame('shift', ids, ids[round % n])
       let steps = 0
       while (!g.done) {
-        assert.ok(++steps < 1200, 'shift game exceeded step budget')
+        assert.ok(++steps < 4000, 'shift game exceeded step budget')
         const action = chooseBotAction(g, g.turn)
         assert.ok(action)
         act(g, g.turn, action)

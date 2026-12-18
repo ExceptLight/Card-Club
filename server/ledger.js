@@ -7,8 +7,17 @@ export class PokerLedger {
   requests = new Map()
   scheduled = []
 
+  constructor(startingStack = 1000) {
+    this.startingStack = startingStack
+  }
+
   seat(uid) {
-    this.stacks[uid] ??= 1000
+    this.stacks[uid] ??= this.startingStack
+  }
+
+  setStartingStack(amount) {
+    this.startingStack = amount
+    for (const uid of Object.keys(this.stacks)) this.stacks[uid] = amount
   }
 
   // Only called when the engine advances. Re-sending a finished game (e.g.
@@ -19,6 +28,7 @@ export class PokerLedger {
 
   view(uid) {
     return {
+      startingStack: this.startingStack,
       stacks: { ...this.stacks },
       debts: this.debts.map(d => ({ ...d })),
       scheduled: this.scheduled.map(r => ({ ...r })),

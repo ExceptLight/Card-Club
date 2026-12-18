@@ -51,8 +51,8 @@ export function restore(data, { users, rooms, invitations, lobbyChat }, graceMs)
       if (user.bot && !user.ownerRoomId) user.ownerRoomId = room.id
     }
     if (room.type === 'poker') {
-      const { stacks, requests, debts, scheduled } = room.ledger
-      const ledger = new PokerLedger()
+      const { stacks, requests, debts, scheduled, startingStack } = room.ledger
+      const ledger = new PokerLedger(startingStack ?? 1000)
       Object.assign(ledger.stacks, stacks)
       ledger.debts = debts
       ledger.scheduled = scheduled
