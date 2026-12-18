@@ -127,18 +127,6 @@ function chooseBlastAction(game, uid) {
   return { type: 'play', card: cardId, seq: game.seq }
 }
 
-function chooseBullAction(game, uid) {
-  const v = view(game, uid)
-  if (v.phase === 'pick') {
-    if (!v.pendingPicks.includes(uid) || !v.hand.length) return null
-    return { type: 'pick', card: pick(v.hand).id }
-  }
-  if (v.phase === 'choose' && game.turn === uid) {
-    return { type: 'chooseRow', row: randomInt(4), seq: game.seq }
-  }
-  return null
-}
-
 function chooseJinhuaAction(game, uid) {
   const v = view(game, uid)
   const opts = v.options
@@ -169,7 +157,6 @@ export function chooseBotAction(game, uid) {
   if (game.type === 'shift') return chooseShiftAction(game, uid)
   if (game.type === 'bluff') return chooseBluffAction(game, uid)
   if (game.type === 'blast') return chooseBlastAction(game, uid)
-  if (game.type === 'bull') return chooseBullAction(game, uid)
   if (game.type === 'jinhua') return chooseJinhuaAction(game, uid)
   return null
 }

@@ -42,6 +42,7 @@ export function restore(data, { users, rooms, invitations, lobbyChat }, graceMs)
   // without giving already disconnected users a new 90-second grace period.
   const pause = Math.max(0, now - data.savedAt) + 2500
   for (const room of data.rooms) {
+    if (room.type === 'bull') continue
     if (rooms.has(room.id) || !room.players.includes(room.host)) throw new Error('牌桌存档无效')
     for (const uid of [...room.players, ...room.watchers]) {
       const user = users.get(uid)

@@ -3,7 +3,6 @@ import * as poker from './poker.js';
 import * as shift from './shift.js';
 import * as bluff from './bluff.js';
 import * as blast from './blast.js';
-import * as bull from './bull.js';
 import * as jinhua from './jinhua.js';
 
 export function shuffle(cards) {
@@ -31,17 +30,12 @@ function engine(game) {
   if (game.type === 'shift') return shift;
   if (game.type === 'bluff') return bluff;
   if (game.type === 'blast') return blast;
-  if (game.type === 'bull') return bull;
   if (game.type === 'jinhua') return jinhua;
   throw new Error('游戏不存在');
 }
 
 export function canAct(game, uid) {
-  if (!game || game.done || !uid) return false;
-  if (game.type === 'bull' && game.phase === 'pick') {
-    return Array.isArray(game.pendingPicks) && game.pendingPicks.includes(uid);
-  }
-  return game.turn === uid;
+  return !!game && !game.done && !!uid && game.turn === uid;
 }
 
 export function seatLimit(type) {
