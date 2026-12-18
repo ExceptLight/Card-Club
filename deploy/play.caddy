@@ -1,0 +1,9 @@
+redir /play /play/ 308
+handle_path /play/* {
+    header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://{host}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+    reverse_proxy 127.0.0.1:3001 {
+        header_up -Authorization
+        header_up -Proxy-Authorization
+        header_down Set-Cookie "Path=/" "Path=/play/"
+    }
+}

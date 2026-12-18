@@ -1,0 +1,33 @@
+[Unit]
+Description=Night Paws private card club
+After=network.target
+
+[Service]
+User=nightpaws
+Group=nightpaws
+WorkingDirectory=/opt/night-paws
+ExecStart=/usr/local/bin/node server/index.js
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=3001 SECURE_COOKIE=1 TRUST_PROXY=1 DB_PATH=/var/lib/night-paws/club.sqlite
+EnvironmentFile=/etc/night-paws.env
+StateDirectory=night-paws
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=4
+MemoryHigh=384M
+MemoryMax=512M
+CPUQuota=100%
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
