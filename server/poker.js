@@ -33,13 +33,21 @@ function five(cards) {
 // Select the best five, including the possibility of playing just the board.
 export function rankHand(cards) {
   let best = -1;
+  let bestCards = [];
   for (let a = 0; a < cards.length - 4; a++)
     for (let b = a + 1; b < cards.length - 3; b++)
       for (let c = b + 1; c < cards.length - 2; c++)
         for (let d = c + 1; d < cards.length - 1; d++)
-          for (let e = d + 1; e < cards.length; e++)
-            best = Math.max(best, five([cards[a], cards[b], cards[c], cards[d], cards[e]]));
-  return { score: best, name: HANDS[Math.floor(best / (15 ** 5))] };
+          for (let e = d + 1; e < cards.length; e++) {
+            const combo = [cards[a], cards[b], cards[c], cards[d], cards[e]];
+            const val = five(combo);
+            if (val > best) {
+              best = val;
+              bestCards = combo;
+            }
+          }
+  const category = Math.floor(best / (15 ** 5));
+  return { score: best, category, name: HANDS[category], cards: bestCards };
 }
 
 function clockwise(g, id) {
@@ -80,7 +88,7 @@ export function start(g, dealerId, stacks) {
     chips += stack;
     Object.assign(p, {
       startingStack: stack, stack, total: 0, bet: 0, folded: false, allIn: false, actedAt: null,
-      cards: [g.deck.pop(), g.deck.pop()], handName: '', win: 0,
+      cards: [g.deck.pop(), g.deck.pop()], handName: '', handScore: 0, handCategory: -1, bestCards: [], win: 0,
     });
   }
   // Keep the nominal bring-in at 20 while two players can still bet.
@@ -192,6 +200,9 @@ function settle(g, live) {
     if (showdown) {
       const rank = rankHand([...p.cards, ...g.board]);
       p.handName = rank.name;
+      p.handScore = rank.score;
+      p.handCategory = rank.category;
+      p.bestCards = rank.cards;
       ranks.set(p, rank.score);
     } else ranks.set(p, 0);
   }
@@ -236,10 +247,16 @@ export function view(g, uid) {
     stage, board: [...g.board], pot, bet, dealer, sb, bb, smallBlind, bigBlind,
     options: me && uid === g.turn ? options(g, me) : null,
     players: g.players.map(p => {
-      const { id, left, startingStack, stack, bet, total, folded, allIn, handName, win, last } = p;
+      const { id, left, startingStack, stack, bet, total, folded, allIn, handName, handScore, handCategory, bestCards, win, last } = p;
       const visible = p === me || (stage === 'showdown' && !folded);
-      return { id, left, startingStack, stack, bet, total, folded, allIn, handName, win, last,
-        cards: visible ? [...p.cards] : [] };
+      const shown = stage === 'showdown' && !folded;
+      return {
+        id, left, startingStack, stack, bet, total, folded, allIn, handName, win, last,
+        handScore: shown ? (handScore || 0) : 0,
+        handCategory: shown ? (handCategory ?? -1) : -1,
+        bestCards: shown && bestCards ? [...bestCards] : [],
+        cards: visible ? [...p.cards] : [],
+      };
     }),
   };
 }

@@ -68,7 +68,12 @@ test('德州大小盲、翻前加注、各街顺序、手牌隐私及摊牌', ()
   assert.equal(sum(g, 'win'), 150);
   assert.equal(g.stage, 'showdown');
   assert.equal(g.turn, null);
-  assert.deepEqual(view(g, 'x').players.map(p => p.cards.length), [2, 0, 2]);
+  const showdownView = view(g, 'x');
+  assert.deepEqual(showdownView.players.map(p => p.cards.length), [2, 0, 2]);
+  assert.deepEqual(showdownView.players.map(p => p.bestCards.length), [5, 0, 5]);
+  assert.ok(showdownView.players[0].handScore > 0 && showdownView.players[0].handCategory >= 0);
+  assert.equal(showdownView.players[1].handScore, 0);
+  assert.equal(showdownView.players[1].handCategory, -1);
 });
 
 test('单挑庄家先下注、翻后大盲先动，超时弃牌不亮底牌', () => {
